@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { createRootContext } from "@steve.kite/stdlib";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { ConfigModule } from "../../sources/config/index.js";
+import { ConfigModule, isNativeSubscriptionProvider } from "../../sources/config/index.js";
 
 const folders: string[] = [];
 afterEach(async () => {
@@ -22,6 +22,15 @@ async function load(machineFile: string): Promise<{ config: ConfigModule; root: 
 }
 
 describe("an account's own sign-in", () => {
+    it("does not mark configured API-key providers as subscription logins", async () => {
+        const { config } = await load('[providers.codex_key]\ntype = "codex"\napi_key = "sk-test"\n[providers.claude_key]\ntype = "claude"\napi_key = "sk-test"\n');
+        const codex = await config.resolveProviderUnchecked("codex_key", "openai/gpt-6-luna");
+        const claude = await config.resolveProviderUnchecked("claude_key", "anthropic/sonnet-5-5");
+        expect(codex).not.toBeNull();
+        expect(claude).not.toBeNull();
+        expect(isNativeSubscriptionProvider(codex)).toBe(false);
+        expect(isNativeSubscriptionProvider(claude)).toBe(false);
+    });
     it("reports where each account's credential comes from", async () => {
         const { config } = await load(
             [

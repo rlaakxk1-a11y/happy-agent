@@ -38,16 +38,9 @@ runtime schemas, daemon behavior, tests, and documentation must conform to it ex
 invent, implement, preserve, or release behavior that deviates from the specification; stop and
 request a human-directed specification change when the desired behavior is not already described.
 
-Happy Agent API compatibility begins with protocol version 22. From version 22 onward, every API
-change must be backward-compatible and additive: never remove or rename an existing field, and
-never add a required field. New fields must be optional so older clients and daemons can ignore
-them safely. If a desired change cannot be made within those constraints, stop and request direct
-human guidance rather than breaking compatibility.
-
-Rig must support every Happy Agent API version from protocol version 22 onward and must be able to
-work with any Happy Agent CLI version in that compatibility range. Do not couple Rig to only its
-bundled or current CLI version; negotiate or tolerate protocol-version differences so users can
-select and run any compatible CLI release.
+This personal fork need not preserve compatibility with upstream Happy releases or older upstream
+protocol versions. Its own server, desktop and mobile clients must agree on the active contract.
+Preserve the existing security and authorization boundaries.
 
 ## Modules
 
@@ -238,46 +231,13 @@ created only by their workflow. Never publish from local npm credentials.
 If a tagged library patch fails before publication, advance to the next patch and push a new
 release tag instead of reusing or moving the failed tag.
 
-## Published SDK dependencies
+## Local SDK and API development
 
-`@slopus/happy-providers`, `@slopus/happy-agent-base`, `@slopus/happy-agent-client`, and
-`@slopus/happy-agent-compute` are always consumed from their published npm versions, even though
-their sources live in this repository. Every package that depends on one of them pins the published
-version. Never change such a dependency to `workspace:*`, and never add a new one as a workspace
-link.
-
-More generally, whether a dependency comes from npm or from this workspace is an explicit human
-decision. Never change a dependency from a published version to `workspace:*`, or from `workspace:*`
-to a published version, without direct human input in the current task.
-
-Every package must resolve the same published version of each of these, because pnpm gives a
-`workspace:*` link and a version pin two separate copies of the same package. Two copies mean two
-copies of every class, so `instanceof` fails across the seam and errors thrown by one copy are not
-recognized by the other. When a dependency must be upgraded, upgrade it in every package that
-declares it, in the same change.
-
-## Happy Agent API release flow
-
-When changing the Happy Agent API, use this sequence:
-
-1. Update `packages/happy-agent/API.md` first. The specification is the source of truth for the
-   entire change and must describe the complete intended contract before implementation begins.
-2. Implement the matching public types, runtime schemas, and client behavior in
-   `@slopus/happy-agent-client`. Test those changes, sync them to `main`, and release the client
-   through trusted publishing.
-3. Only after the client is published, update every package that depends on
-   `@slopus/happy-agent-client` to the newly published exact version and update the lockfile in the
-   same change.
-4. Implement all remaining daemon, module, protocol, product, and test changes against that
-   published client version. The implementation must not extend or reinterpret the API beyond the
-   approved specification.
-5. Run the relevant tests and typechecks, then sync the remaining implementation and dependency
-   changes to `main`.
-
-Do not begin the client implementation before the specification is updated. Do not begin the
-remaining implementation before the client is published. Do not point consumers at an unpublished
-client version or combine the client release sync with the post-release dependency and
-implementation sync.
+Develop and test this fork's API, server, and clients together using local sources or workspace
+dependencies; publishing a client is not a prerequisite. Update the API specification and its
+server and client implementations as one contract, and run focused compatibility tests. Keep a
+single identity for shared class-bearing packages to avoid duplicate package instances. Do not
+publish or deploy externally until the user asks for it.
 
 ## Runtime validation
 

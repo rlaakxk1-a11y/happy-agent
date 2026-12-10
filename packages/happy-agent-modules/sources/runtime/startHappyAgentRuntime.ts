@@ -72,6 +72,7 @@ import { ImageGenerationModule } from "../imageGeneration/index.js";
 import { MenuBarModule } from "../menuBar/index.js";
 import { McpModule } from "../mcp/index.js";
 import { ModelSwitchModule } from "../modelSwitch/ModelSwitchModule.js";
+import { PersonalMemoryModule } from "../personalRouter/PersonalMemoryModule.js";
 import { NodeModule } from "../node/index.js";
 import { ObservationModule } from "../observation/index.js";
 import { PermissionsModule } from "../permissions/index.js";
@@ -597,6 +598,7 @@ export async function startHappyAgentRuntime(
         const compute = createComputeModules(computeModule, globalSkills, config, team);
         registerShutdown("team", async () => team.close());
         const userSettings = new UserSettingsModule(team);
+        const personalMemory = new PersonalMemoryModule(history, projects, team, durableFunctions);
         const userEnvironment = new UserEnvironmentModule(team, tasks);
         const taskAutoJoin = new TaskAutoJoinModule(tasks, team, userSettings, durableFunctions);
         const surfaces = new SurfacesModule(
@@ -949,6 +951,7 @@ export async function startHappyAgentRuntime(
             systemPrompt,
             toolDiscovery,
             history,
+            personalMemory,
             modelSwitch,
             permissions,
             autoModule,

@@ -560,6 +560,7 @@ describe("HappyAgentClient", () => {
                 },
                 profile: "coding-agent-v3",
                 text: "Hello",
+                memoryMode: "normal",
             }),
         );
     });

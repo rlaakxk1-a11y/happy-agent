@@ -236,6 +236,8 @@ export const messageSendBodySchema = Type.Object(
         delivery: Type.Optional(Type.Union([Type.Literal("queue"), Type.Literal("steer")])),
         id: Type.Optional(apiIdSchema),
         mode: requestedAgentModeSchema,
+        memoryMode: Type.Optional(Type.Union([Type.Literal("normal"), Type.Literal("temporary")])),
+        routing: Type.Optional(Type.Union([Type.Literal("auto"), Type.Literal("manual")])),
         profile: Type.Optional(agentRequestProfileSchema),
         /** Retired provenance accepted from older clients and ignored by the send route. */
         quickReply: Type.Optional(Type.Unknown()),

@@ -2985,6 +2985,7 @@ export class HistoryModule implements AgentModule {
                 !isSystem &&
                 (isUserOriginMetadata(accepted.metadata) ||
                     isGuestOriginMetadata(accepted.metadata));
+            const memoryMode = accepted.metadata && Object.hasOwn(accepted.metadata, "personalMemoryMode") ? accepted.metadata["personalMemoryMode"] : undefined;
             const metadataUserId = accepted.metadata?.["userId"];
             // An existing pending row is authoritative, including an older row with no author.
             const userId =
@@ -3018,6 +3019,7 @@ export class HistoryModule implements AgentModule {
                 blocks,
                 recordId: accepted.id,
                 role: isSystem ? "system" : fromUser ? "user" : "agent",
+                ...(fromUser && (memoryMode === "normal" || memoryMode === "temporary" || memoryMode === "unknown") ? { personalMemoryMode: memoryMode } : {}),
                 runId,
                 ...(fromUser
                     ? {

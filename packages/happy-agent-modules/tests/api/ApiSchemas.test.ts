@@ -15,6 +15,16 @@ const message = {
 } as const;
 
 describe("messageSendBodySchema", () => {
+    it("accepts only explicit normal or temporary memory classification", () => {
+        expect(Value.Check(messageSendBodySchema, { ...message, memoryMode: "normal" })).toBe(true);
+        expect(Value.Check(messageSendBodySchema, { ...message, memoryMode: "temporary" })).toBe(true);
+        expect(Value.Check(messageSendBodySchema, { ...message, memoryMode: "unknown" })).toBe(false);
+    });
+    it("accepts auto and manual routing and rejects unknown routing modes", () => {
+        expect(Value.Check(messageSendBodySchema, { ...message, routing: "auto" })).toBe(true);
+        expect(Value.Check(messageSendBodySchema, { ...message, routing: "manual" })).toBe(true);
+        expect(Value.Check(messageSendBodySchema, { ...message, routing: "other" })).toBe(false);
+    });
     it("accepts retired reply provenance as opaque data without requiring its former schema", () => {
         for (const quickReply of [null, {}, { future: true }, "legacy"])
             expect(Value.Check(messageSendBodySchema, { ...message, quickReply })).toBe(true);

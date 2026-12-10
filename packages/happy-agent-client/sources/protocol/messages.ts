@@ -1134,9 +1134,13 @@ export interface SendMessageRequest {
     quickReply?: unknown;
     /** Defaults to `"queue"`. On an idle agent the two are identical. */
     delivery?: MessageDelivery;
+    /** Automatic routing is the default. Manual routing uses the supplied mode exactly. */
+    routing?: "auto" | "manual";
+    /** Defaults to normal in this client; pass temporary for a new temporary conversation. */
+    memoryMode?: "normal" | "temporary";
     /** Opaque context profile. Omitted and `null` both select the default profile. */
     profile?: string | null;
-    /** The model selection and permission mode this message runs with. */
+    /** Current model and permission mode; automatic routing may replace the model selection. */
     mode: MessageMode;
 }
 

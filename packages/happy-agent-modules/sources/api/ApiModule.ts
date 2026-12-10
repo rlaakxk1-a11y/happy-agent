@@ -25,6 +25,8 @@ import {
 } from "../live/index.js";
 
 import { createId } from "@paralleldrive/cuid2";
+import { isNativeSubscriptionProvider } from "../config/index.js";
+import { autoModelAllowed, chooseRoute, type RouterRequest } from "../personalRouter/index.js";
 import { claudeSetupTokenRequestSchema } from "@slopus/happy-agent-client";
 import { ClaudeSetupTokenError } from "../config/index.js";
 import {
@@ -5910,6 +5912,45 @@ export class ApiModule implements AgentModule {
             );
             if (existing !== undefined) return { message: existing, cursor };
 
+            const requested = [{ type: "text" as const, text: body.text }, ...(body.content ?? [])];
+            const files = requested.filter((block): block is FileRequestBlock => block.type === "file");
+            if (files.length > 0 && this.#attachments === undefined) throw invalidRequest("This daemon does not accept attached files.");
+
+            if ((body.routing ?? "auto") === "auto") {
+                const candidates: RouterRequest["candidates"] = [];
+                const models = this.#config.visibleModels;
+                const checked = new Map<string, boolean>();
+                for (const model of models) {
+                    const vendor = this.#config.providerType(model.providerId);
+                    if (vendor !== "codex" && vendor !== "claude") continue;
+                    let verified = checked.get(model.providerId);
+                    if (verified === undefined) {
+                        const provider = await this.#config.resolveProviderUnchecked(model.providerId, model.id).catch(() => null);
+                        verified = isNativeSubscriptionProvider(provider);
+                        checked.set(model.providerId, verified);
+                    }
+                    const efforts = model.effortLevels.filter((effort): effort is "low" | "medium" | "high" =>
+                        (effort === "low" || effort === "medium" || effort === "high") && autoModelAllowed({ vendor, model: model.id, effort, supportedEfforts: [effort], modelAvailable: true, subscriptionVerified: verified }));
+                    if (!efforts.length) continue;
+                    const capability = /luna|haiku/i.test(model.id) ? "simple" : /terra|sonnet/i.test(model.id) ? "standard" : "complex";
+                    candidates.push({ providerId: model.providerId, vendor, model: model.id, capability, efforts, highestTier: false, billing: "verified_subscription" });
+                }
+                const metadata = files.length ? await this.#attachments!.inspect(ctx, agentId, files) : [];
+                const attachments = [...metadata.map((file) => ({ name: file.name, mimeType: file.mimeType, size: file.size })), ...requested.filter((block) => block.type === "image").map((image) => ({ name: "inline image", mimeType: image.mimeType, size: Buffer.byteLength(image.data, "base64") }))];
+                const currentAgent = await this.#agentSystem().config(ctx, agentId);
+                const previous = currentAgent === undefined ? undefined : agentModeFromConfig(currentAgent);
+                const session: RouterRequest["session"] = Value.Check(acceptedMessageModeSchema, previous) && (previous.effort === "low" || previous.effort === "medium" || previous.effort === "high")
+                    ? { providerId: previous.providerId, model: previous.modelId, effort: previous.effort, sameTask: true as const }
+                    : undefined;
+                const decision = chooseRoute({ task: body.text, mode: "auto", candidates, attachments, now: Date.now(), maxUsageAgeMs: 15 * 60_000, ...(session === undefined ? {} : { session }) }, this.#providerUsage.list());
+                if (decision.status !== "selected") throw invalidRequest(decision.reasons.join(" "));
+                body.mode = { ...body.mode, providerId: decision.providerId, modelId: decision.model, effort: decision.effort, serviceTier: null };
+            }
+
+            if (body.mode.serviceTier !== null) throw invalidRequest("Paid or unverified service tiers are unavailable.");
+            const servingProvider = await this.#config.resolveProviderUnchecked(body.mode.providerId, body.mode.modelId).catch(() => null);
+            if (!isNativeSubscriptionProvider(servingProvider)) throw invalidRequest("Only a native subscription sign-in is supported for this message.");
+
             const selected = this.#config.models.find(
                 (model) =>
                     model.providerId === body.mode.providerId && model.id === body.mode.modelId,
@@ -5937,13 +5978,6 @@ export class ApiModule implements AgentModule {
             if (serviceTier === undefined) {
                 throw invalidRequest("The selected service tier is unavailable.");
             }
-            const requested = [{ type: "text" as const, text: body.text }, ...(body.content ?? [])];
-            const files = requested.filter(
-                (block): block is FileRequestBlock => block.type === "file",
-            );
-            if (files.length > 0 && this.#attachments === undefined) {
-                throw invalidRequest("This daemon does not accept attached files.");
-            }
             // Pictures and text the model is shown are read first, so no decoding holds the
             // message's transaction; that transaction still decides which files are sent.
             const bodies =
@@ -5969,6 +6003,7 @@ export class ApiModule implements AgentModule {
                 profile,
                 metadata: {
                     ...USER_MESSAGE_ORIGIN_METADATA,
+                    personalMemoryMode: body.memoryMode ?? "unknown",
                     ...(userId === undefined ? {} : { userId }),
                     mode: body.mode,
                     ...(body.clientMetadata === undefined
@@ -6008,6 +6043,19 @@ export class ApiModule implements AgentModule {
             try {
                 await ctx.inTx(async (txCtx) => {
                     await this.#assertUserControlledAgent(txCtx, agentId);
+                    // A temporary conversation cannot become normal through a client default. The
+                    // classification and queued message are committed in the same transaction.
+                    const current = await agents.config(txCtx, agentId);
+                    if (body.memoryMode === "temporary" && current?.metadata?.["personalMemoryEverTemporary"] !== true) {
+                        const prior = await this.#history.read(txCtx, agentId, { limit: 1 });
+                        if (current?.metadata?.["personalMemoryMode"] !== undefined || prior.messages.length > 0) {
+                            throw invalidRequest("Start a new conversation to use temporary mode.");
+                        }
+                    }
+                    const temporary = current?.metadata?.["personalMemoryEverTemporary"] === true || body.memoryMode === "temporary";
+                    const memoryMode = temporary ? "temporary" : body.memoryMode ?? "unknown";
+                    await agents.updateMetadata(txCtx, agentId, { personalMemoryMode: memoryMode, ...(temporary ? { personalMemoryEverTemporary: true } : {}) });
+                    const deliveryOptions: AgentBaseMessageOptions = { ...options, metadata: { ...options.metadata, personalMemoryMode: memoryMode } };
                     if (files.length > 0) {
                         // The files are checked and marked sent atomically with the message. The
                         // stored message keeps each file's block; the model reads the file's
@@ -6048,9 +6096,9 @@ export class ApiModule implements AgentModule {
                         });
                     }
                     if (delivery === "steer") {
-                        await agents.steer(txCtx, agentId, { role: "user", content }, options);
+                        await agents.steer(txCtx, agentId, { role: "user", content }, deliveryOptions);
                     } else {
-                        await agents.send(txCtx, agentId, { role: "user", content }, options);
+                        await agents.send(txCtx, agentId, { role: "user", content }, deliveryOptions);
                     }
                     // A pending question holds the turn the message waits behind, so writing
                     // instead of answering cancels it, atomically with accepting the message.

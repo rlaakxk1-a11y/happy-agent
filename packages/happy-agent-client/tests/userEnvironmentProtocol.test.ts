@@ -113,6 +113,24 @@ describe("user environment protocol", () => {
         expect(JSON.parse(requests[1]!.body!)).not.toHaveProperty("deviceId");
     });
 
+    it("preserves an explicit routing choice and omits the automatic default", async () => {
+        const { client, requests } = recordingClient({ message: {} });
+        const mode = { providerId: "codex", modelId: "model", effort: "medium", serviceTier: null, permissionMode: "auto" } as const;
+        await client.sendMessage("agent1", { text: "Hello", mode });
+        await client.sendMessage("agent1", { text: "Hello", mode, routing: "manual" });
+        expect(JSON.parse(requests[0]!.body!)).not.toHaveProperty("routing");
+        expect(JSON.parse(requests[1]!.body!)).toMatchObject({ routing: "manual", mode });
+    });
+
+    it("sends an explicit temporary memory classification", async () => {
+        const { client, requests } = recordingClient({ message: {} });
+        const mode = { providerId: "codex", modelId: "model", effort: "medium", serviceTier: null, permissionMode: "auto" } as const;
+        await client.sendMessage("agent1", { text: "Private", mode, memoryMode: "temporary" });
+        expect(JSON.parse(requests[0]!.body!)).toMatchObject({ memoryMode: "temporary" });
+        await client.sendMessage("agent1", { text: "Normal", mode });
+        expect(JSON.parse(requests[1]!.body!)).toMatchObject({ memoryMode: "normal" });
+    });
+
     it("types the event and the health capability", () => {
         const payload = { environment, mutationId: "report-1" };
         expect(Value.Check(userEnvironmentUpdatedPayloadSchema, payload)).toBe(true);

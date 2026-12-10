@@ -696,6 +696,16 @@ describe("AttachmentsModule", () => {
         expect(await code(attachments.delete(ctx, "agentone", sent))).toBe("conflict");
     });
 
+    it("inspects only this conversation's live attachment metadata without sending it", async () => {
+        const { ctx, attachments, upload } = await world();
+        const id = await upload("agentone", "notes.txt", Buffer.from("hello"), "text/plain");
+        const files = [{ type: "file" as const, attachment: id, name: "notes.txt" }];
+        expect(await attachments.inspect(ctx, "agentone", files)).toMatchObject([{ name: "notes.txt", size: 5, mimeType: "text/plain" }]);
+        expect(await code(attachments.inspect(ctx, "agenttwo", files))).toBe("attachment_not_found");
+        await attachments.delete(ctx, "agentone", id);
+        expect(await code(attachments.inspect(ctx, "agentone", files))).toBe("attachment_not_found");
+    });
+
     it("shows the model small pictures and text, and names everything else", async () => {
         const { config, ctx, attachments, upload } = await world();
         const picture = await sharp({

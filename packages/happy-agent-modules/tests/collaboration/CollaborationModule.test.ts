@@ -1999,8 +1999,10 @@ describe("collaboration", () => {
         );
         expect(create.description).toContain("each subtask has its own limit");
         expect(create.description).toContain(
-            "Create collaborators only when the user or project instructions ask for delegation or parallel agents.",
+            "check whether an existing collaborator already owns that work",
         );
+        expect(create.description).toContain("do not edit the same files concurrently");
+        expect(create.description).toContain("Use the existing completion report");
         expect(create.description).toContain("substantial, distinct workstreams");
         expect(create.description).toContain("changes across projects");
         expect(create.description).toContain("small steps inline");

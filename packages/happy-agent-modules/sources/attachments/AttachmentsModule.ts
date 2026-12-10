@@ -351,6 +351,20 @@ export class AttachmentsModule implements AgentModule {
 
     // Sending
 
+    /** Read conversation-scoped attachment metadata without marking files sent. */
+    async inspect(ctx: Context, agentId: string, files: readonly FileRequestBlock[]): Promise<readonly AttachmentResource[]> {
+        if (files.length > MAX_MESSAGE_FILES) throw new AttachmentError("invalid_request", "Too many attachments.");
+        return await ctx.inTx(async (txCtx) => {
+            const result: AttachmentResource[] = [];
+            for (const file of files) {
+                const row = await this.#live(txCtx, agentId, file.attachment);
+                if (row === undefined) throw new AttachmentError("attachment_not_found", "A file was not uploaded to this conversation or has expired.");
+                result.push(attachmentResource(row));
+            }
+            return result;
+        });
+    }
+
     /**
      * Resolve the files a person's message names, in the caller's transaction, and answer each as
      * the message's block. Each must be an attachment of this conversation; sending it ends its

@@ -8338,10 +8338,12 @@ an unknown account honestly rather than deriving an identity from a provider ali
 Pending modes describe the requested configuration, not a promise about the eventual account or
 fallback route. Configuration history and error details below carry actual execution snapshots.
 Captured snapshots are durable and are not reconstructed from today's credentials or settings.
-In a submitted message, pending message, or composer mode, `providerId` remains the requested
-provider or routing-group alias. In a configuration block's `before`/`after` and an error's `mode`,
+In a submitted message's `mode`, `providerId` is the current selection supplied by the client.
+For manual routing it remains the requested provider or routing-group alias; for automatic routing
+the pending message's mode carries the router's resolved selection. Composer mode retains the
+client's selection. In a configuration block's `before`/`after` and an error's `mode`,
 `providerId` is the concrete provider entry actually selected for that execution attempt. These
-execution snapshots do not overwrite the stored requested mode. A routing alias is never evidence
+execution snapshots do not overwrite the stored resolved or manually requested mode. A routing alias is never evidence
 of an account identity; `account.id` is supplied only from observed identity.
 
 ### Slash commands
@@ -10371,6 +10373,8 @@ Request:
         }
     ],
     "delivery": "queue",
+    "routing": "auto",
+    "memoryMode": "temporary",
     "profile": null,
     "mode": {
         "providerId": "codex",
@@ -10416,6 +10420,30 @@ Request:
   takes priority at the next inference boundary. The current assistant response and its complete
   tool-call batch finish without interruption, then pending steering messages are accepted before
   the next inference request. On an idle agent the two are identical: a run starts.
+- `routing` — optional, `"auto"` or `"manual"`; omitted means `"auto"`. In automatic mode the
+  daemon selects an eligible provider, model and effort for this message before it is queued. It
+  uses `mode.permissionMode` unchanged, and uses the regular service tier. The remaining `mode`
+  fields are the current selection and may be used to preserve an eligible existing session; they
+  do not override the router. If no eligible route is available the send fails with
+  `400 invalid_request` and no message is created. In manual mode the daemon uses the model,
+  provider, effort and service tier in `mode` exactly as requested, subject to validation.
+  The message's persisted and returned mode is the actual selection. A retry with the same message
+  ID returns the existing message without routing a second time. A selected route that changes the
+  effective model uses the existing model-switch history handoff. Routing never changes the
+  permission mode. This personal-fork default changes the interpretation of omitted `routing` on
+  older clients; update PC and mobile clients together when enabling this contract.
+- `memoryMode` — optional, `"normal"` or `"temporary"`. PC and mobile clients using the current
+  client library send `"normal"` when the person does not choose a mode. At the raw server boundary,
+  omission still means `"unknown"`. It is the person's classification for
+  this message and becomes the conversation's latest memory mode when the message is accepted.
+  Omission records `"unknown"` unless the conversation is already temporary; it never implies normal. Only an explicitly normal message may
+  contribute to shared long-term memory. Temporary and unknown messages must not be written to or
+  retrieved from that memory. Once a conversation has been marked temporary, later messages in it
+  remain temporary even if a client sends its normal default; an existing non-temporary conversation
+  cannot be changed into a temporary one. Start a new conversation to change this boundary. Start a new conversation for normal
+  memory. This field does not itself enable memory, delete conversation
+  history, or grant access to another project. A retry of an existing message does not change the
+  saved mode.
 - `profile` — optional `null` or opaque string of at most 512 characters; omitted means `null`.
   The internal request-profile codec decides which strings are active and currently accepts only
   `null`. A string that does not decode — including a profile that a later feature removed — is
@@ -10435,7 +10463,8 @@ Request:
     and profile change perform one reset. The profile is control data and is never sent to the
     provider or model.
 
-- `mode` — required: the model selection and permission mode this message runs with. It has
+- `mode` — required: the current selection and permission mode. In manual routing it is the model
+  selection this message runs with; in automatic routing the resolved mode is stored instead. It has
   five required fields: `providerId` (1–128 characters), `modelId` (1–512), `effort` (1–64),
   `serviceTier` (`null` or 1–64 characters), and `permissionMode` (`"auto"` or
   `"full_access"`). The removed `"read_only"` and `"workspace_write"` are still accepted from

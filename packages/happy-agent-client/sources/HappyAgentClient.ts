@@ -4550,7 +4550,7 @@ export class HappyAgentClient {
         return await this.#json({
             method: "POST",
             path: `v0/agents/${encodeURIComponent(agentId)}/send`,
-            json: { ...request, mode: requestedMode(request.mode) },
+            json: { ...request, memoryMode: request.memoryMode ?? "normal", mode: requestedMode(request.mode) },
             signal: options.signal,
         });
     }

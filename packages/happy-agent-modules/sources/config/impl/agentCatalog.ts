@@ -57,6 +57,12 @@ import { readCodexModelProvider, type CodexModelProvider } from "./readCodexMode
 type ConfiguredProvider = HappyAgentConfigValues["providers"][string];
 type ConcreteConfiguredProvider = Exclude<ConfiguredProvider, { readonly type: "smart" }>;
 
+// Only providers constructed here from a native login and a captured safe environment are trusted.
+const nativeSubscriptionProviders = new WeakSet<BaseProvider>();
+export function isNativeSubscriptionProvider(provider: BaseProvider | null): boolean {
+    return provider !== null && nativeSubscriptionProviders.has(provider);
+}
+
 /** Provider-facing context limits that are not part of Agent Base's routing identity. */
 export interface AgentModelContext {
     readonly contextWindow: number;
@@ -929,7 +935,7 @@ async function createProvider(
                     defaultCodexLogin ? "codex" : undefined,
                 );
         }
-        return new CodexProvider({
+        const instance = new CodexProvider({
             credential: required(credential, id, "codex", defaultCodexLogin),
             parallelToolCalls: true,
             ...(provider.baseUrl === undefined ? {} : { endpoint: provider.baseUrl }),
@@ -959,6 +965,8 @@ async function createProvider(
                   }),
             ...retries,
         });
+        if (credential instanceof CodexSessionCredential && instance.endpoint === "https://chatgpt.com/backend-api") nativeSubscriptionProviders.add(instance);
+        return instance;
     }
 
     if (provider.type === "claude") {
@@ -1075,7 +1083,8 @@ async function createProvider(
             else sources.selected("environment", variable);
         }
         await ensureClaudeWorkingDirectory(claudeWorkingDirectory);
-        return new AnthropicProvider({
+        const effectiveEnvironment = withClaudeEntrypointLabel(configuredEnvironment ?? process.env, claudeEntrypointLabel);
+        const instance = new AnthropicProvider({
             credential: required(
                 credential,
                 id,
@@ -1088,14 +1097,7 @@ async function createProvider(
                     !process.env.CLAUDE_CONFIG_DIR?.trim(),
             ),
             cwd: claudeWorkingDirectory,
-            ...(configuredEnvironment === undefined && !claudeEntrypointLabel
-                ? {}
-                : {
-                      env: withClaudeEntrypointLabel(
-                          configuredEnvironment ?? process.env,
-                          claudeEntrypointLabel,
-                      ),
-                  }),
+            env: { ...effectiveEnvironment },
             // Bun cannot use the SDK's runtime require.resolve from its compiled filesystem.
             // The standalone build adapts this resolver to materialize its embedded executable.
             pathToClaudeCodeExecutable: provider.executable ?? resolveClaudeCodeExecutablePath(),
@@ -1110,6 +1112,8 @@ async function createProvider(
                   }),
             ...retries,
         });
+        if (credential instanceof ClaudeCodeCredential && !customEndpoint && !effectiveEnvironment.ANTHROPIC_API_KEY?.trim() && !effectiveEnvironment.ANTHROPIC_AUTH_TOKEN?.trim() && !effectiveEnvironment.CLAUDE_CODE_OAUTH_TOKEN?.trim()) nativeSubscriptionProviders.add(instance);
+        return instance;
     }
 
     if (provider.type === "grok") {
