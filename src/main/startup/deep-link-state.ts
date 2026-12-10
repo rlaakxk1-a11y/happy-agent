@@ -23,6 +23,7 @@ export type DeepLink =
   | { kind: 'access-request'; link: BotAccessRequestDeepLink }
 
 function deepLinkOf(value: string): DeepLink | null {
+  value = value.replace(/^mata-ai:\/\//i, 'orca://')
   const accessRequest = parseBotAccessRequestDeepLink(value)
   if (accessRequest) {
     return { kind: 'access-request', link: accessRequest }

@@ -107,6 +107,8 @@ docs/**
 !docs/agents-md-refs/
 !docs/agents-md-refs/**
 !docs/mobile-terminal-shortcut-bar.md
+!docs/mata-ai-2/
+!docs/mata-ai-2/**
 
 .stably/*
 !.stably/docs/

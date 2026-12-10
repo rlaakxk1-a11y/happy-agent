@@ -194,7 +194,7 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
       })
     }
 
-    if (!app.isPackaged) {
+    if (!app.isPackaged || app.getName?.().startsWith('MATA AI') || app.getName?.() === 'mata-ai') {
       return
     }
 

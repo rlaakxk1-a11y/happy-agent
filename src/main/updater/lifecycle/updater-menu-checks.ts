@@ -24,7 +24,7 @@ export abstract class UpdaterMenuChecks extends UpdaterScheduling {
     ) {
       return
     }
-    if (!app.isPackaged) {
+    if (!app.isPackaged || app.getName?.().startsWith('MATA AI') || app.getName?.() === 'mata-ai') {
       this.sendStatus({ state: 'not-available', userInitiated: true })
       return
     }

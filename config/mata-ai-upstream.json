@@ -1,0 +1,12 @@
+{
+  "product": "MATA AI 2.0",
+  "appId": "io.mata.ai.desktop",
+  "protocol": "mata-ai",
+  "upstream": "https://github.com/stablyai/orca",
+  "stableTag": "v1.4.304",
+  "sourceCommit": "4bc25c26e6925c18d440acee96522eb1917e4468",
+  "license": "MIT",
+  "originalMata": "https://github.com/rlaakxk1-a11y/happy-agent",
+  "originalBranch": "work",
+  "originalCommit": "94509ac177251e8ddfc93ff3b7e178f4d29b50c0"
+}

@@ -3,5 +3,6 @@ import { parseSkillShareId } from '../../../shared/skills/sharing/skill-share-li
 
 /** macOS open-url: claim only links Orca routes, so other schemes keep their default handling. */
 export function isRoutedOrcaDeepLink(url: string): boolean {
+  url = url.replace(/^mata-ai:\/\//i, 'orca://')
   return parseSkillShareId(url) !== null || isPluginInstallLinkArgument(url)
 }
