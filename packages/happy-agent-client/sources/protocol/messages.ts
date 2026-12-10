@@ -1138,6 +1138,10 @@ export interface SendMessageRequest {
     routing?: "auto" | "manual";
     /** Defaults to normal in this client; pass temporary for a new temporary conversation. */
     memoryMode?: "normal" | "temporary";
+    /** Prioritize this message, optionally sharing it outside its project. */
+    memoryAction?: "remember" | "share";
+    taskFeedback?: "positive" | "negative" | "revision";
+    requestedFeature?: "general_work" | "local_artifact" | "chatgpt_chat" | "gpt_image" | "deep_research" | "gpt_work" | "claude_cowork" | "claude_artifacts";
     /** Opaque context profile. Omitted and `null` both select the default profile. */
     profile?: string | null;
     /** Current model and permission mode; automatic routing may replace the model selection. */

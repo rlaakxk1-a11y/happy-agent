@@ -10432,6 +10432,25 @@ Request:
   effective model uses the existing model-switch history handoff. Routing never changes the
   permission mode. This personal-fork default changes the interpretation of omitted `routing` on
   older clients; update PC and mobile clients together when enabling this contract.
+- `requestedFeature` — optional capability hint. Accepted values are `"general_work"`,
+  `"local_artifact"`, `"chatgpt_chat"`, `"gpt_image"`, `"deep_research"`, `"gpt_work"`,
+  `"claude_cowork"`, and `"claude_artifacts"`. Omission keeps ordinary model routing.
+  A feature without a reviewed subscription-covered adapter fails with `400 invalid_request`
+  before a provider request or message creation, including in manual mode. It never silently
+  substitutes another product. Local artifacts use this application's existing artifact tools.
+  Automatic model selection for supported work retains credential, quota, experience and
+  session-continuity checks. Feature decomposition in natural-language requests is performed
+  by the current agent through `plan_ai_work`, without a separate classification inference.
+- `taskFeedback` — optional, `"positive"`, `"negative"`, or `"revision"`. Authenticated feedback
+  applies to the last recorded execution of this conversation at message consumption time.
+  A revision increments its rework count. Runtime errors and response completion are recorded
+  separately from verification and user feedback.
+- `memoryAction` — optional, `"remember"` or `"share"`. For an explicitly normal user message,
+  Direct requests such as `Remember this: ...` and `Share this across projects: ...`
+  also supply the action when omitted. Ambiguous prose remains for the current agent to interpret.
+  `remember` prioritizes relevant retrieval within its existing scope. `share` also makes that
+  message eligible across projects on a standalone installation. Temporary and unknown messages
+  cannot register either action. Retrying a message preserves its original action.
 - `memoryMode` — optional, `"normal"` or `"temporary"`. PC and mobile clients using the current
   client library send `"normal"` when the person does not choose a mode. At the raw server boundary,
   omission still means `"unknown"`. It is the person's classification for

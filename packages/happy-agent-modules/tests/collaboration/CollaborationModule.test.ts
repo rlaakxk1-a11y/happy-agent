@@ -201,6 +201,7 @@ async function started(
     );
     const history = new HistoryModule();
     vi.spyOn(history, "toolSpawnPresentation").mockResolvedValue(undefined);
+    vi.spyOn(history, "taskHandoffForDelivery").mockResolvedValue(undefined);
     vi.spyOn(history, "recordToolSpawnPresentation").mockResolvedValue(undefined);
     const compute = computeModule();
     const releasedMachines: string[] = [];
@@ -593,6 +594,17 @@ describe("collaboration", () => {
         for (const delivery of collection.delivered.slice(1)) {
             expect(delivery.options.metadata).not.toHaveProperty("senderAgentExplanation");
         }
+    });
+
+    it("automatically includes the current task projection in authorized collaborator delivery", async () => {
+        const collection = new Collection();
+        const { module, ctx, history } = await started(collection);
+        vi.mocked(history.taskHandoffForDelivery).mockResolvedValueOnce("# Task record\nVerified result\nartifact.md");
+        await module.createAgent(ctx, "parent", TASK, "child");
+        expect(collection.delivered[0]!.text).toContain("Verified result");
+        expect(collection.delivered[0]!.text).toContain("artifact.md");
+        await module.sendMessage(ctx, "parent", { toAgentId: "child", text: "Continue" }, "followup");
+        expect(collection.delivered[1]!.text).not.toContain("# Task record");
     });
 
     it("delivers under the durable tool call's own identity", async () => {

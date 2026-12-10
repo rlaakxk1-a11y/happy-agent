@@ -7,6 +7,7 @@ const classification = Type.Object({
 });
 const nonnegative = Type.Number({ minimum: 0 });
 export const experienceSchema = Type.Object({
+    executionOutcome: Type.Optional(Type.Union([Type.Literal("failed"), Type.Literal("interrupted"), Type.Literal("response_received")])),
     taskId: Type.String({ minLength: 1 }),
     classification,
     providerId: Type.String({ minLength: 1 }),

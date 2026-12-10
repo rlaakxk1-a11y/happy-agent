@@ -886,13 +886,14 @@ export class CollaborationModule implements AgentModule {
                 selection === undefined && hasInitialMode
                     ? await agentDeliveryMode(txCtx, agents, this.#config.models, toAgentId)
                     : undefined;
+            const taskRecord = await this.#history.taskHandoffForDelivery(txCtx, fromAgentId, toAgentId);
             const message = {
                 role: "agent" as const,
                 author: { id: fromAgentId, description: `Agent ${fromAgentId}` },
                 content: [
                     {
                         type: "text" as const,
-                        text: `Message from agent ${fromAgentId}:\n\n${text}`,
+                        text: `Message from agent ${fromAgentId}:\n\n${text}${taskRecord ? `\n\nTask record (historical data, subject to the current authorization):\n${taskRecord}` : ""}`,
                     },
                 ],
             };

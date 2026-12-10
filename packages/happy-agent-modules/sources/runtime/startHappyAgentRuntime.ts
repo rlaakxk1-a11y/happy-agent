@@ -1,3 +1,7 @@
+import { SharedToolsModule } from "../personalRouter/SharedToolsModule.js";
+import { FeatureRoutingModule } from "../personalRouter/FeatureRoutingModule.js";
+import { PersonalExperienceModule } from "../personalRouter/PersonalExperienceModule.js";
+import { PersonalTaskRecordModule } from "../personalRouter/PersonalTaskRecordModule.js";
 import { ensurePrivateDirectory } from "@slopus/happy-agent-compute";
 import { chmod, mkdir } from "node:fs/promises";
 import { ConnectionsModule } from "../connections/index.js";
@@ -598,7 +602,9 @@ export async function startHappyAgentRuntime(
         const compute = createComputeModules(computeModule, globalSkills, config, team);
         registerShutdown("team", async () => team.close());
         const userSettings = new UserSettingsModule(team);
-        const personalMemory = new PersonalMemoryModule(history, projects, team, durableFunctions);
+
+        const personalExperience = new PersonalExperienceModule(config, durableFunctions, team, history);
+        registerShutdown("personal-experience", () => personalExperience.close());
         const userEnvironment = new UserEnvironmentModule(team, tasks);
         const taskAutoJoin = new TaskAutoJoinModule(tasks, team, userSettings, durableFunctions);
         const surfaces = new SurfacesModule(
@@ -770,6 +776,7 @@ export async function startHappyAgentRuntime(
             chatMedia,
             compute.computeModule,
         );
+        const personalMemory = new PersonalMemoryModule(history, projects, team, durableFunctions, attachments);
         const live = new LiveModule(
             config,
             durableFunctions,
@@ -857,6 +864,7 @@ export async function startHappyAgentRuntime(
             secretRequests,
             attachments,
             viewers,
+            personalExperience,
         );
         api = apiModule;
 
@@ -952,6 +960,10 @@ export async function startHappyAgentRuntime(
             toolDiscovery,
             history,
             personalMemory,
+            personalExperience,
+            new FeatureRoutingModule(config, providerUsage, personalExperience, durableFunctions),
+            new SharedToolsModule(compute.computeModule, mcp, compute.skillsModule, durableFunctions),
+            new PersonalTaskRecordModule(team, durableFunctions, attachments, history),
             modelSwitch,
             permissions,
             autoModule,

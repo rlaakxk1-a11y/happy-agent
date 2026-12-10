@@ -1067,6 +1067,7 @@ export class TasksModule implements AgentModule {
                           },
                       }
                     : await agentDeliveryMode(txCtx, agents, this.#config.models, task.agentId);
+            const taskRecord = await this.#history?.taskHandoffForDelivery(txCtx, fromAgentId, task.agentId);
             const accepted = await agents.send(
                 txCtx,
                 task.agentId,
@@ -1074,7 +1075,7 @@ export class TasksModule implements AgentModule {
                     role: "agent",
                     author: { id: fromAgentId, description: `Agent ${fromAgentId}` },
                     content: [
-                        { type: "text", text: `Message from agent ${fromAgentId}:\n\n${text}` },
+                        { type: "text", text: `Message from agent ${fromAgentId}:\n\n${text}${taskRecord ? `\n\nTask record (historical data, subject to the current authorization):\n${taskRecord}` : ""}` },
                     ],
                 },
                 {

@@ -1,3 +1,7 @@
+import { featureCatalog } from "../personalRouter/featureRouting.js";
+import { subscriptionCandidates } from "../personalRouter/subscriptionCandidates.js";
+import { PersonalExperienceModule } from "../personalRouter/PersonalExperienceModule.js";
+import { explicitMemoryAction } from "../personalRouter/memoryRequest.js";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { chmod, mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import * as inspector from "node:inspector";
@@ -26,7 +30,7 @@ import {
 
 import { createId } from "@paralleldrive/cuid2";
 import { isNativeSubscriptionProvider } from "../config/index.js";
-import { autoModelAllowed, chooseRoute, type RouterRequest } from "../personalRouter/index.js";
+import { chooseRoute, type RouterRequest } from "../personalRouter/index.js";
 import { claudeSetupTokenRequestSchema } from "@slopus/happy-agent-client";
 import { ClaudeSetupTokenError } from "../config/index.js";
 import {
@@ -916,6 +920,7 @@ export class ApiModule implements AgentModule {
         secretRequests?: SecretRequestsModule,
         attachments?: AttachmentsModule,
         viewers?: ViewersModule,
+        readonly personalExperience?: PersonalExperienceModule,
     ) {
         this.#viewers = viewers;
         this.#secretRequests = secretRequests;
@@ -5912,29 +5917,16 @@ export class ApiModule implements AgentModule {
             );
             if (existing !== undefined) return { message: existing, cursor };
 
+            if (body.requestedFeature !== undefined) {
+                const capability = featureCatalog.find((entry) => entry.id === body.requestedFeature)!;
+                if (capability.status !== "existing_router") throw invalidRequest(capability.reason);
+            }
             const requested = [{ type: "text" as const, text: body.text }, ...(body.content ?? [])];
             const files = requested.filter((block): block is FileRequestBlock => block.type === "file");
             if (files.length > 0 && this.#attachments === undefined) throw invalidRequest("This daemon does not accept attached files.");
 
             if ((body.routing ?? "auto") === "auto") {
-                const candidates: RouterRequest["candidates"] = [];
-                const models = this.#config.visibleModels;
-                const checked = new Map<string, boolean>();
-                for (const model of models) {
-                    const vendor = this.#config.providerType(model.providerId);
-                    if (vendor !== "codex" && vendor !== "claude") continue;
-                    let verified = checked.get(model.providerId);
-                    if (verified === undefined) {
-                        const provider = await this.#config.resolveProviderUnchecked(model.providerId, model.id).catch(() => null);
-                        verified = isNativeSubscriptionProvider(provider);
-                        checked.set(model.providerId, verified);
-                    }
-                    const efforts = model.effortLevels.filter((effort): effort is "low" | "medium" | "high" =>
-                        (effort === "low" || effort === "medium" || effort === "high") && autoModelAllowed({ vendor, model: model.id, effort, supportedEfforts: [effort], modelAvailable: true, subscriptionVerified: verified }));
-                    if (!efforts.length) continue;
-                    const capability = /luna|haiku/i.test(model.id) ? "simple" : /terra|sonnet/i.test(model.id) ? "standard" : "complex";
-                    candidates.push({ providerId: model.providerId, vendor, model: model.id, capability, efforts, highestTier: false, billing: "verified_subscription" });
-                }
+                const candidates = await subscriptionCandidates(this.#config);
                 const metadata = files.length ? await this.#attachments!.inspect(ctx, agentId, files) : [];
                 const attachments = [...metadata.map((file) => ({ name: file.name, mimeType: file.mimeType, size: file.size })), ...requested.filter((block) => block.type === "image").map((image) => ({ name: "inline image", mimeType: image.mimeType, size: Buffer.byteLength(image.data, "base64") }))];
                 const currentAgent = await this.#agentSystem().config(ctx, agentId);
@@ -5942,7 +5934,10 @@ export class ApiModule implements AgentModule {
                 const session: RouterRequest["session"] = Value.Check(acceptedMessageModeSchema, previous) && (previous.effort === "low" || previous.effort === "medium" || previous.effort === "high")
                     ? { providerId: previous.providerId, model: previous.modelId, effort: previous.effort, sameTask: true as const }
                     : undefined;
-                const decision = chooseRoute({ task: body.text, mode: "auto", candidates, attachments, now: Date.now(), maxUsageAgeMs: 15 * 60_000, ...(session === undefined ? {} : { session }) }, this.#providerUsage.list());
+                let evidence: Awaited<ReturnType<PersonalExperienceModule["routingEvidence"]>> | undefined;
+                try { evidence = await this.personalExperience?.routingEvidence(); }
+                catch { ctx.log.warn("Experience evidence is unavailable; using default routing."); }
+                const decision = chooseRoute({ task: body.text, mode: "auto", candidates, attachments, now: Date.now(), maxUsageAgeMs: 15 * 60_000, ...(session === undefined ? {} : { session }), ...(evidence === undefined ? {} : { experiencePolicy: evidence.policy }) }, this.#providerUsage.list(), evidence?.records);
                 if (decision.status !== "selected") throw invalidRequest(decision.reasons.join(" "));
                 body.mode = { ...body.mode, providerId: decision.providerId, modelId: decision.model, effort: decision.effort, serviceTier: null };
             }
@@ -5990,6 +5985,7 @@ export class ApiModule implements AgentModule {
             );
             const userId = this.#team.enabled ? teamUser(ctx)?.id : undefined;
             const profile = decodeRequestProfile(body.profile);
+            const memoryAction = body.memoryAction ?? explicitMemoryAction(body.text);
             const options: AgentBaseMessageOptions = {
                 id,
                 provider: body.mode.providerId,
@@ -6004,6 +6000,9 @@ export class ApiModule implements AgentModule {
                 metadata: {
                     ...USER_MESSAGE_ORIGIN_METADATA,
                     personalMemoryMode: body.memoryMode ?? "unknown",
+                    ...(body.requestedFeature === undefined ? {} : { requestedFeature: body.requestedFeature }),
+                    ...(body.taskFeedback === undefined ? {} : { taskFeedback: body.taskFeedback }),
+                    ...(memoryAction === undefined ? {} : { personalMemoryAction: memoryAction }),
                     ...(userId === undefined ? {} : { userId }),
                     mode: body.mode,
                     ...(body.clientMetadata === undefined

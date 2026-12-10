@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { createId } from "@paralleldrive/cuid2";
 import type {
     AgentBaseAcceptedMessage,
@@ -34,6 +35,7 @@ import {
 } from "@slopus/happy-agent-client";
 import { afterCommit, withLogContext, type Context } from "@steve.kite/stdlib";
 import {
+    agentDatabase,
     agentDatabaseRows,
     agentDatabaseRun,
     type AgentDatabase,
@@ -545,6 +547,34 @@ export class HistoryModule implements AgentModule {
         };
         await this.#direct(ctx, (txCtx) => this.#append(txCtx, agentId, message));
         return message;
+    }
+
+    /** Latest bounded task projection, replaced under a stable history identity. */
+    async saveTaskHandoff(ctx: Context, agentId: string, markdown: string): Promise<void> {
+        if (markdown.length > 64000) throw new Error("Task handoff exceeds its size bound.");
+        const prior = await this.message(ctx, agentId, "personal-task-handoff");
+        if (prior && prior.role !== "service") throw new Error("Task snapshot identity is already in use.");
+        if (prior?.blocks[0]?.type === "text" && prior.blocks[0].text === markdown) return;
+        const blocks = [{ type: "text" as const, text: markdown }];
+        if (prior) await this.replace(ctx, agentId, { ...prior, blocks });
+        else await this.record(ctx, agentId, { recordId: "personal-task-handoff", role: "service", blocks });
+    }
+
+    /** Called inside authorized delivery's transaction, so a failed send rolls its receipt back. */
+    async taskHandoffForDelivery(ctx: Context, source: string, target: string): Promise<string | undefined> {
+        if (agentDatabase(ctx) === undefined) return;
+        const snapshot = await this.message(ctx, source, "personal-task-handoff");
+        const text = snapshot?.role === "service" && snapshot.blocks[0]?.type === "text" ? snapshot.blocks[0].text : undefined;
+        if (!text) return;
+        const key = `personal-task-delivery-${target}`;
+        const prior = await this.message(ctx, source, key);
+        if (prior && prior.role !== "service") throw new Error("Task delivery identity is already in use.");
+        const hash = createHash("sha256").update(text).digest("hex");
+        if (prior?.blocks[0]?.type === "text" && prior.blocks[0].text === hash) return;
+        const blocks = [{ type: "text" as const, text: hash }];
+        if (prior) await this.replace(ctx, source, { ...prior, blocks });
+        else await this.record(ctx, source, { recordId: key, role: "service", blocks });
+        return text;
     }
 
     /** Replace one durable message under its stable identity. */
@@ -2986,6 +3016,7 @@ export class HistoryModule implements AgentModule {
                 (isUserOriginMetadata(accepted.metadata) ||
                     isGuestOriginMetadata(accepted.metadata));
             const memoryMode = accepted.metadata && Object.hasOwn(accepted.metadata, "personalMemoryMode") ? accepted.metadata["personalMemoryMode"] : undefined;
+            const memoryAction = accepted.metadata?.["personalMemoryAction"];
             const metadataUserId = accepted.metadata?.["userId"];
             // An existing pending row is authoritative, including an older row with no author.
             const userId =
@@ -3019,6 +3050,7 @@ export class HistoryModule implements AgentModule {
                 blocks,
                 recordId: accepted.id,
                 role: isSystem ? "system" : fromUser ? "user" : "agent",
+                ...(fromUser && memoryMode === "normal" && (memoryAction === "remember" || memoryAction === "share") ? { personalMemoryAction: memoryAction } : {}),
                 ...(fromUser && (memoryMode === "normal" || memoryMode === "temporary" || memoryMode === "unknown") ? { personalMemoryMode: memoryMode } : {}),
                 runId,
                 ...(fromUser

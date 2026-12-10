@@ -555,6 +555,7 @@ const historyMessageFields = {
     /** Authenticated local team user captured when a person submitted this message. */
     userId: Type.Optional(userIdSchema),
     /** Explicit source classification; missing or unknown must never become shared memory. */
+    personalMemoryAction: Type.Optional(Type.Union([Type.Literal("remember"), Type.Literal("share")])),
     personalMemoryMode: Type.Optional(Type.Union([Type.Literal("normal"), Type.Literal("temporary"), Type.Literal("unknown")])),
     /**
      * The specific agent that sent an agent- or system-role message, when its metadata named the

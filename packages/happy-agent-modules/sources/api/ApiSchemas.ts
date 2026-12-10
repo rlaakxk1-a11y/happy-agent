@@ -1,3 +1,4 @@
+import { featureSchema } from "../personalRouter/featureRouting.js";
 import { Type } from "@sinclair/typebox";
 import { agentRequestProfileSchema, cuid2Schema } from "@slopus/happy-agent-base";
 import {
@@ -236,6 +237,9 @@ export const messageSendBodySchema = Type.Object(
         delivery: Type.Optional(Type.Union([Type.Literal("queue"), Type.Literal("steer")])),
         id: Type.Optional(apiIdSchema),
         mode: requestedAgentModeSchema,
+        requestedFeature: Type.Optional(featureSchema),
+        taskFeedback: Type.Optional(Type.Union([Type.Literal("positive"), Type.Literal("negative"), Type.Literal("revision")])),
+        memoryAction: Type.Optional(Type.Union([Type.Literal("remember"), Type.Literal("share")])),
         memoryMode: Type.Optional(Type.Union([Type.Literal("normal"), Type.Literal("temporary")])),
         routing: Type.Optional(Type.Union([Type.Literal("auto"), Type.Literal("manual")])),
         profile: Type.Optional(agentRequestProfileSchema),
